@@ -9,6 +9,12 @@ const products = [
 ];
 const WA_NUMBER = "6281234567890"; // ganti dengan nomor WhatsApp toko
 
+// ====== Supabase ======
+const SUPABASE_URL = "https://ulfrplecqodmzjbtfilc.supabase.co";
+const SUPABASE_KEY = "sb_publishable_ACHSyIcCf1V-bvnfd75UYA_0CJXaCDu"; // kunci publishable, aman di frontend
+const db = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+let currentUser = null;
+
 // ====== State ======
 let cart = JSON.parse(localStorage.getItem("cart") || "[]");
 let activeCat = "Semua";
@@ -16,6 +22,13 @@ let keyword = "";
 const selectedSize = {}; // id produk -> ukuran
 
 // ====== Elemen ======
+const authBtn = document.getElementById("authBtn");
+const authModal = document.getElementById("authModal");
+const authForm = document.getElementById("authForm");
+const authMsg = document.getElementById("authMsg");
+const authSubmit = document.getElementById("authSubmit");
+const authTitle = document.getElementById("authTitle");
+let authMode = "login";
 const grid = document.getElementById("productGrid");
 const emptyMsg = document.getElementById("emptyMsg");
 const drawer = document.getElementById("drawer");
@@ -117,7 +130,12 @@ function showToast(msg) {
 
 function checkout() {
   if (cart.length === 0) return showToast("Keranjang masih kosong");
-  let text = "Halo, saya mau pesan:\n";
+  if (!currentUser) {
+    toggleCart(false);
+    openAuth("login");
+    return showToast("Masuk dulu untuk memesan");
+  }
+  let text = `Halo, saya mau pesan (akun: ${currentUser.email}):\n`;
   let total = 0;
   cart.forEach(item => {
     const p = products.find(x => x.id === item.id);
@@ -167,7 +185,7 @@ document.getElementById("openCart").addEventListener("click", () => toggleCart(t
 document.getElementById("closeCart").addEventListener("click", () => toggleCart(false));
 overlay.addEventListener("click", () => toggleCart(false));
 document.getElementById("checkout").addEventListener("click", checkout);
-document.addEventListener("keydown", e => { if (e.key === "Escape") toggleCart(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { toggleCart(false); closeAuth(); } });
 
 // ====== Hero miring mengikuti kursor ======
 const hero = document.querySelector(".hero");
@@ -177,6 +195,76 @@ if (hero && heroShoe && matchMedia("(hover:hover)").matches) {
     const x = (e.clientX / innerWidth - .5) * 2, y = (e.clientY / innerHeight - .5) * 2;
     heroShoe.style.transform = `rotate(${-6 + x * 3}deg) translate(${x * 12}px, ${y * 8}px)`;
   });
+}
+
+// ====== Login / Daftar (Supabase Auth) ======
+function setAuthMode(mode) {
+  authMode = mode;
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.mode === mode));
+  authTitle.textContent = mode === "login" ? "Masuk ke akunmu" : "Buat akun baru";
+  authSubmit.textContent = mode === "login" ? "Masuk" : "Daftar";
+  document.getElementById("authPassword").autocomplete = mode === "login" ? "current-password" : "new-password";
+  authMsg.textContent = ""; authMsg.className = "auth-msg";
+}
+
+function openAuth(mode = "login") {
+  setAuthMode(mode);
+  authModal.hidden = false;
+  document.getElementById("authEmail").focus();
+}
+function closeAuth() { authModal.hidden = true; authForm.reset(); }
+
+function updateAuthUI() {
+  authBtn.textContent = currentUser ? `${currentUser.email} · Keluar` : "Masuk";
+  authBtn.title = currentUser ? "Klik untuk keluar" : "";
+}
+
+function authError(msg) {
+  if (/invalid login credentials/i.test(msg)) return "Email atau password salah.";
+  if (/email not confirmed/i.test(msg)) return "Email belum dikonfirmasi. Cek kotak masuk emailmu.";
+  if (/already registered/i.test(msg)) return "Email ini sudah terdaftar. Silakan masuk.";
+  if (/at least \d+ characters/i.test(msg)) return "Password minimal 6 karakter.";
+  if (/rate limit/i.test(msg)) return "Terlalu banyak percobaan. Coba lagi beberapa menit lagi.";
+  return msg;
+}
+
+authBtn.addEventListener("click", async () => {
+  if (!db) return showToast("Supabase belum termuat. Cek koneksi internet.");
+  if (currentUser) { await db.auth.signOut(); showToast("Kamu sudah keluar"); }
+  else openAuth("login");
+});
+document.getElementById("closeAuth").addEventListener("click", closeAuth);
+authModal.addEventListener("click", e => { if (e.target === authModal) closeAuth(); });
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => setAuthMode(t.dataset.mode)));
+
+authForm.addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!db) { authMsg.textContent = "Supabase belum termuat. Cek koneksi internet."; return; }
+  const email = document.getElementById("authEmail").value.trim();
+  const password = document.getElementById("authPassword").value;
+  authSubmit.disabled = true;
+  authMsg.className = "auth-msg"; authMsg.textContent = "";
+  try {
+    if (authMode === "login") {
+      const { error } = await db.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      closeAuth(); showToast("Berhasil masuk");
+    } else {
+      const { data, error } = await db.auth.signUp({ email, password });
+      if (error) throw error;
+      if (data.session) { closeAuth(); showToast("Akun dibuat, kamu sudah masuk"); }
+      else { authMsg.className = "auth-msg ok"; authMsg.textContent = "Akun dibuat. Cek emailmu untuk konfirmasi, lalu masuk."; }
+    }
+  } catch (err) {
+    authMsg.textContent = authError(err.message);
+  } finally {
+    authSubmit.disabled = false;
+  }
+});
+
+if (db) {
+  db.auth.getSession().then(({ data }) => { currentUser = data.session?.user || null; updateAuthUI(); });
+  db.auth.onAuthStateChange((_event, session) => { currentUser = session?.user || null; updateAuthUI(); });
 }
 
 // ====== Mulai ======
