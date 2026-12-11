@@ -7,7 +7,7 @@ const products = [
   { id: 5, name: "Kulit Cokelat",  cat: "Formal", price: 825000, badge: "Baru", img: "images/sepatu-5.svg", sizes: [40,41,42,43,44] },
   { id: 6, name: "Kuning Harian",  cat: "Santai", price: 389000, img: "images/sepatu-6.svg", sizes: [37,38,39,40,41] },
 ];
-const WA_NUMBER = "6281234567890"; // ganti dengan nomor WhatsApp toko
+const WA_NUMBER = "08216244636"; // ganti dengan nomor WhatsApp toko
 
 // ====== Supabase ======
 const SUPABASE_URL = "https://ulfrplecqodmzjbtfilc.supabase.co";
