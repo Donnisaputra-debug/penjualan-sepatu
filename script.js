@@ -114,3 +114,4 @@ async function checkout() {
     button.textContent = "Simpan Pesanan & Lanjut WhatsApp";
   }
 }
+document.getElementById("checkout").addEventListener("click", checkout);
