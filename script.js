@@ -49,7 +49,7 @@ async function checkout() {
         customer_name: customerName,
         phone: customerPhone,
         address: customerAddress,
-        total_amount: total,
+        total: total,
         status: "pending"
       })
       .select("id")
